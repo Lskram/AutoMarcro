@@ -1,6 +1,6 @@
 import os
 import sys
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, Response
 from auto_farm_engine import engine
 import mumu_auto_prototype as macro_bot
 
@@ -14,13 +14,25 @@ def index():
 def get_status():
     return jsonify(engine.get_status_summary())
 
+@app.route('/api/stream_frame', methods=['GET'])
+def get_stream_frame():
+    frame_bytes = engine.get_latest_frame()
+    if frame_bytes:
+        return Response(frame_bytes, mimetype='image/jpeg')
+    return Response(b'', mimetype='image/jpeg')
+
 @app.route('/api/start', methods=['POST'])
 def start_farm():
     data = request.json or {}
-    macro_name = data.get('macro_name', 'AutoFarmMoneyEp1')
-    row_index = int(data.get('row_index', 3))
+    macro_part1 = data.get('macro_part1', 'AutoFarmMoneyEp1')
+    row_part1 = int(data.get('row_part1', 3))
+    macro_part3 = data.get('macro_part3', 'Leavetoloby')
+    row_part3 = int(data.get('row_part3', 4))
     
-    success = engine.start(macro_name=macro_name, row_index=row_index)
+    success = engine.start(
+        macro_part1=macro_part1, row_part1=row_part1,
+        macro_part3=macro_part3, row_part3=row_part3
+    )
     return jsonify({"success": success, "message": "Started Auto Farm" if success else "Already running"})
 
 @app.route('/api/stop', methods=['POST'])
@@ -33,28 +45,9 @@ def pause_farm():
     is_paused = engine.toggle_pause()
     return jsonify({"is_paused": is_paused, "message": "Paused" if is_paused else "Resumed"})
 
-@app.route('/api/quick_test', methods=['POST'])
-def quick_test():
-    data = request.json or {}
-    action = data.get('action', '')
-    
-    if action == 'three_dots':
-        pos = macro_bot.find_template_in_region(macro_bot.THREE_DOTS_IMG, threshold=0.60)
-        msg = f"Test 3-dots: {'Found at ' + str(pos[:2]) if pos else 'Not found'}"
-    elif action == 'op_recorder':
-        pos = macro_bot.find_template_in_region(macro_bot.OP_RECORDER_IMG, threshold=0.60)
-        msg = f"Test Recorder: {'Found at ' + str(pos[:2]) if pos else 'Not found'}"
-    elif action == 'check_card':
-        has_card = engine.check_and_solve_captcha()
-        msg = "Found card/CAPTCHA modal and solved it" if has_card else "No card or CAPTCHA detected"
-    else:
-        msg = "Invalid test action"
-
-    return jsonify({"message": msg})
-
 if __name__ == '__main__':
     print("=========================================================")
-    print("   AutoMarcro & Auto Farm Web Dashboard Server")
+    print("   AutoMarcro & Auto Farm Web Dashboard (0.3s Streamer)")
     print("=========================================================")
     print("Localhost Web App URL:")
     print(" -> http://localhost:5000")
