@@ -1,0 +1,180 @@
+import os
+import sys
+import time
+import threading
+import subprocess
+
+# นำเข้าสคริปต์ mumu_auto_prototype สำหรับสั่งงาน MuMu Player
+import mumu_auto_prototype as macro_bot
+
+SCRATCH_DIR = r"C:\Users\UsEr\.gemini\antigravity\scratch"
+DAEMON_CHECK = os.path.join(SCRATCH_DIR, "daemon_check.py")
+SOLVER_SCRIPT = os.path.join(SCRATCH_DIR, "solve_until_done.py")
+
+class AutoFarmEngine:
+    def __init__(self):
+        self.is_running = False
+        self.is_paused = False
+        self.macro_name = "AutoFarmMoneyEp1"
+        self.row_index = 3
+        self.loop_count = 0
+        self.cards_solved = 0
+        self.status = "IDLE"  # IDLE, PART_1_RUNNING, PART_2_CHECKING, PART_3_RUNNING, PAUSED
+        self.log_messages = []
+        self.thread = None
+        self._lock = threading.Lock()
+
+    def log(self, message):
+        timestamp = time.strftime("%H:%M:%S")
+        formatted_msg = f"[{timestamp}] {message}"
+        print(formatted_msg)
+        with self._lock:
+            self.log_messages.append(formatted_msg)
+            if len(self.log_messages) > 100:
+                self.log_messages.pop(0)
+
+    def start(self, macro_name="AutoFarmMoneyEp1", row_index=3):
+        if self.is_running:
+            self.log("⚠️ ระบบ Auto Farm กำลังทำงานอยู่แล้ว")
+            return False
+
+        self.macro_name = macro_name
+        self.row_index = row_index
+        self.is_running = True
+        self.is_paused = False
+        self.thread = threading.Thread(target=self._farm_loop, daemon=True)
+        self.thread.start()
+        self.log(f"🚀 เริ่มต้นระบบ Auto Farm (มาโคร: '{self.macro_name}', แถวที่ {self.row_index})")
+        return True
+
+    def stop(self):
+        if not self.is_running:
+            return False
+        self.is_running = False
+        self.status = "IDLE"
+        self.log("🛑 สั่งหยุดระบบ Auto Farm เรียบร้อยแล้ว")
+        return True
+
+    def toggle_pause(self):
+        self.is_paused = not self.is_paused
+        state_str = "พักการทำงาน (PAUSED)" if self.is_paused else "กลับมาทำงานต่อ (RESUMED)"
+        self.log(f"⏸️ ระบบเปลี่ยนสถานะเป็น: {state_str}")
+        return self.is_paused
+
+    def check_and_solve_captcha(self):
+        """
+        ส่วนที่ 2: ตรวจจับการ์ด / CAPTCHA Modal ด้วย daemon_check และ solve_until_done
+        """
+        self.log("🔍 [ส่วนที่ 2/3] ตรวจสอบการ์ด / CAPTCHA บนหน้าจอ...")
+        
+        # 1. ตรวจสอบว่ามีไฟล์ daemon_check.py หรือไม่
+        if os.path.exists(DAEMON_CHECK):
+            try:
+                res = subprocess.run([sys.executable, DAEMON_CHECK], capture_output=True, text=True, timeout=10)
+                if res.returncode == 0:
+                    self.log("⚠️ [ตรวจพบการ์ด/CAPTCHA] พบบล็อกการ์ดขึ้นบนหน้าจอ!")
+                    self.log("🚀 กำลังสั่งเรียกใช้งาน Auto-Solver Engine เพื่อแก้โจทย์การ์ด...")
+
+                    if os.path.exists(SOLVER_SCRIPT):
+                        solver_res = subprocess.run([sys.executable, SOLVER_SCRIPT], timeout=60)
+                        if solver_res.returncode == 0:
+                            self.cards_solved += 1
+                            self.log(f"✅ [แก้สำเร็จ] เคลียร์โจทย์การ์ด/CAPTCHA สำเร็จแล้ว! (สะสม: {self.cards_solved} ครั้ง)")
+                            return True
+                        else:
+                            self.log(f"⚠️ [เตือน] CAPTCHA Solver ทำงานเสร็จด้วย Exit Code: {solver_res.returncode}")
+                    else:
+                        self.log("⚠️ ไม่พบไฟล์ solve_until_done.py สำหรับแก้การ์ด")
+                else:
+                    self.log("✨ ไม่พบการ์ดหรือ CAPTCHA บนหน้าจอ (เคลียร์ปกติ)")
+            except Exception as e:
+                self.log(f"💡 ผลการตรวจสอบการ์ด/CAPTCHA: หน้าจอปกติ ({e})")
+        else:
+            self.log("✨ ไม่พบสคริปต์ daemon_check - ข้ามการตรวจจับการ์ด")
+
+        return False
+
+    def _farm_loop(self):
+        while self.is_running:
+            if self.is_paused:
+                self.status = "PAUSED"
+                time.sleep(1)
+                continue
+
+            self.loop_count += 1
+            self.log(f"\n==========================================")
+            self.log(f"🔄 เริ่มรอบการฟาร์มที่ #{self.loop_count}")
+            self.log(f"==========================================")
+
+            # ------------------------------------------------------------------
+            # ส่วนที่ 1: AutoMacro รันสคริปต์มาโครครั้งแรก
+            # ------------------------------------------------------------------
+            self.status = "PART_1_RUNNING"
+            self.log(f"▶️ [ส่วนที่ 1/3] เริ่มรันสคริปต์มาโคร: '{self.macro_name}'...")
+            
+            try:
+                success_1 = macro_bot.run_dual_window_automation(
+                    selected_macro_name=self.macro_name,
+                    selected_row=self.row_index
+                )
+                if success_1:
+                    self.log("✅ [ส่วนที่ 1/3] กดรันสคริปต์มาโครสำเร็จแล้ว")
+                else:
+                    self.log("⚠️ [ส่วนที่ 1/3] ไม่สามารถสั่งรันมาโครได้ ลองซ้ำอีกครั้ง...")
+            except Exception as e:
+                self.log(f"❌ เกิดข้อผิดพลาดในส่วนที่ 1: {e}")
+
+            if not self.is_running: break
+            time.sleep(3) # รอให้มาโครทำงานระยะหนึ่ง
+
+            # ------------------------------------------------------------------
+            # ส่วนที่ 2: Autofarm-Capcha ตรวจสอบการ์ด / CAPTCHA
+            # ------------------------------------------------------------------
+            self.status = "PART_2_CHECKING"
+            try:
+                self.check_and_solve_captcha()
+            except Exception as e:
+                self.log(f"⚠️ ข้อผิดพลาดในส่วนที่ 2: {e}")
+
+            if not self.is_running: break
+            time.sleep(2)
+
+            # ------------------------------------------------------------------
+            # ส่วนที่ 3: AutoMacro รันสคริปต์มาโครซ้ำอีกครั้ง
+            # ------------------------------------------------------------------
+            self.status = "PART_3_RUNNING"
+            self.log(f"🔁 [ส่วนที่ 3/3] รันสคริปต์มาโครซ้ำอีกครั้ง: '{self.macro_name}'...")
+            
+            try:
+                success_3 = macro_bot.run_dual_window_automation(
+                    selected_macro_name=self.macro_name,
+                    selected_row=self.row_index
+                )
+                if success_3:
+                    self.log("✅ [ส่วนที่ 3/3] สั่งรันมาโครวนรอบสำเร็จแล้ว")
+            except Exception as e:
+                self.log(f"❌ เกิดข้อผิดพลาดในส่วนที่ 3: {e}")
+
+            self.log(f"🎉 สิ้นสุดรอบที่ #{self.loop_count} สำเร็จ รอ 5 วินาทีก่อนเริ่มรอบถัดไป...")
+            
+            for _ in range(5):
+                if not self.is_running: break
+                time.sleep(1)
+
+        self.status = "IDLE"
+        self.log("🏁 จบการทำงานลูป Auto Farm เรียบร้อยแล้ว")
+
+    def get_status_summary(self):
+        return {
+            "is_running": self.is_running,
+            "is_paused": self.is_paused,
+            "status": self.status,
+            "macro_name": self.macro_name,
+            "row_index": self.row_index,
+            "loop_count": self.loop_count,
+            "cards_solved": self.cards_solved,
+            "logs": self.log_messages[-25:]
+        }
+
+# Global Instance
+engine = AutoFarmEngine()
