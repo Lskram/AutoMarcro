@@ -112,6 +112,21 @@ class AutoFarmEngine:
         with self._lock:
             return self.latest_frame_bytes
 
+    def get_status_summary(self):
+        with self._lock:
+            return {
+                "is_running": self.is_running,
+                "is_paused": self.is_paused,
+                "status": self.status,
+                "macro_part1": self.macro_part1,
+                "row_part1": self.row_part1,
+                "macro_part3": self.macro_part3,
+                "row_part3": self.row_part3,
+                "loop_count": self.loop_count,
+                "cards_solved": self.cards_solved,
+                "logs": list(self.log_messages[-25:])
+            }
+
     def start(self, macro_part1="AutoFarmMoneyEp1", row_part1=3, macro_part3="Leavetoloby", row_part3=4):
         if self.is_running:
             self.log("[Warning] System is already running")
@@ -245,20 +260,6 @@ class AutoFarmEngine:
 
         self.status = "IDLE"
         self.log("[Finished] Auto Farm Loop Completed")
-
-    def get_status_summary(self):
-        return {
-            "is_running": self.is_running,
-            "is_paused": self.is_paused,
-            "status": self.status,
-            "macro_part1": self.macro_part1,
-            "row_part1": self.row_part1,
-            "macro_part3": self.macro_part3,
-            "row_part3": self.row_part3,
-            "loop_count": self.loop_count,
-            "cards_solved": self.cards_solved,
-            "logs": self.log_messages[-25:]
-        }
 
 # Global Instance
 engine = AutoFarmEngine()
